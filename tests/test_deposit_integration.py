@@ -233,3 +233,34 @@ async def test_purchase_cost_total_with_deposit_sums_all_ledger_entries(
     total_cost = manager.lifetime()["cost"]
     total_sensor = value(hass, entry, "purchase_cost_total_with_deposit")
     assert float(total_sensor.state) == pytest.approx(round(total_cost - applied_total, 2))
+
+
+async def test_deposit_used_sensors_equal_cost_difference(
+    hass: HomeAssistant, setup_states, aioclient_mock
+) -> None:
+    """deposit_used_X must always equal purchase_cost_X - purchase_cost_X_with_deposit (e.g.
+    purchase_cost_today=19.32, purchase_cost_today_with_deposit=4.16 -> deposit_used_today must
+    be exactly 15.16) - checked across all four periods against the same seeded data."""
+    entry = await _setup_entry(hass, aioclient_mock, BASE)
+    manager = entry.runtime_data
+
+    manager.set_deposit_starting_block("2025-10", 1.0)
+    manager.set_deposit_month("2025-11", export=10.0, import_=10.0)
+    manager.set_deposit_month("2026-03", export=40.0, import_=40.0)
+    manager.set_deposit_month("2026-05", export=0.0, import_=15.0)
+    await hass.async_block_till_done()
+
+    hass.states.async_set(IMP, "17.5", {**ATTRS, "friendly_name": "Deye Inverter TotalEnergyBuy"})
+    await hass.async_block_till_done()
+
+    periods = (
+        ("deposit_used_today", "purchase_cost_today", "purchase_cost_today_with_deposit"),
+        ("deposit_used_month", "purchase_cost_month", "purchase_cost_month_with_deposit"),
+        ("deposit_used_year", "purchase_cost_year", "purchase_cost_year_with_deposit"),
+        ("deposit_used_total", "purchase_cost_total", "purchase_cost_total_with_deposit"),
+    )
+    for used_key, no_depo_key, with_depo_key in periods:
+        used = float(value(hass, entry, used_key).state)
+        no_depo = float(value(hass, entry, no_depo_key).state)
+        with_depo = float(value(hass, entry, with_depo_key).state)
+        assert used == pytest.approx(round(no_depo - with_depo, 2)), used_key

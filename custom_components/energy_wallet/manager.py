@@ -283,19 +283,23 @@ class WalletManager:
         )
         return round(sum(b["remaining"] for b in buckets), 2)
 
-    def purchase_cost_today_with_deposit(self) -> float:
-        """What was actually paid out of pocket today: today's purchase cost minus today's
-        deposit-eligible credit (imp_peak*price_peak_depo + imp_offpeak*price_offpeak_depo),
-        capped at whatever deposit balance was available *before* today's own consumption -
-        so this never claims more savings than the deposit actually had left."""
+    def deposit_used_today(self) -> float:
+        """How much deposit credit was actually applied today: today's deposit-eligible
+        credit (imp_peak*price_peak_depo + imp_offpeak*price_offpeak_depo), capped at whatever
+        deposit balance was available *before* today's own consumption - so this never claims
+        more savings than the deposit actually had left."""
         today_summary = self.summary(PERIOD_TODAY)
         credit_today = (
             today_summary.get("imp_peak", 0.0) * self.prices.price_peak_depo
             + today_summary.get("imp_offpeak", 0.0) * self.prices.price_offpeak_depo
         )
         available = max(self.deposit_balance_before_today(), 0.0)
-        applied = min(credit_today, available)
-        return round(today_summary["cost"] - applied, 2)
+        return round(min(credit_today, available), 2)
+
+    def purchase_cost_today_with_deposit(self) -> float:
+        """What was actually paid out of pocket today = purchase_cost_today - deposit_used_today."""
+        today_summary = self.summary(PERIOD_TODAY)
+        return round(today_summary["cost"] - self.deposit_used_today(), 2)
 
     def _deposit_applied_for_prefix(self, prefix: str) -> float:
         """How much deposit credit was genuinely applied (not just requested) for every FIFO
@@ -312,29 +316,37 @@ class WalletManager:
             sum(e["pobor"] - e["niepokryte"] for e in ledger if e["miesiac"].startswith(prefix)), 2
         )
 
-    def purchase_cost_month_with_deposit(self) -> float:
-        """What was actually paid out of pocket this month, after applying whatever deposit
-        credit this month's own FIFO ledger entry could actually cover."""
-        month_cost = self.summary(PERIOD_MONTH)["cost"]
+    def deposit_used_month(self) -> float:
+        """How much deposit credit was actually applied this month (this month's own FIFO
+        ledger entry: pobor - niepokryte)."""
         month_key = dt_util.now().date().isoformat()[:7]
-        applied = self._deposit_applied_for_prefix(month_key)
-        return round(month_cost - applied, 2)
+        return self._deposit_applied_for_prefix(month_key)
+
+    def deposit_used_year(self) -> float:
+        """How much deposit credit was actually applied this year (summed across this year's
+        ledger entries)."""
+        year_key = dt_util.now().date().isoformat()[:4]
+        return self._deposit_applied_for_prefix(year_key)
+
+    def deposit_used_total(self) -> float:
+        """How much deposit credit was actually applied, all-time (every ledger entry - an
+        empty prefix matches everything)."""
+        return self._deposit_applied_for_prefix("")
+
+    def purchase_cost_month_with_deposit(self) -> float:
+        """What was actually paid out of pocket this month = purchase_cost_month - deposit_used_month."""
+        month_cost = self.summary(PERIOD_MONTH)["cost"]
+        return round(month_cost - self.deposit_used_month(), 2)
 
     def purchase_cost_year_with_deposit(self) -> float:
-        """What was actually paid out of pocket this year, after applying whatever deposit
-        credit each of this year's months could actually cover (summed from the ledger)."""
+        """What was actually paid out of pocket this year = purchase_cost_year - deposit_used_year."""
         year_cost = self.summary(PERIOD_YEAR)["cost"]
-        year_key = dt_util.now().date().isoformat()[:4]
-        applied = self._deposit_applied_for_prefix(year_key)
-        return round(year_cost - applied, 2)
+        return round(year_cost - self.deposit_used_year(), 2)
 
     def purchase_cost_total_with_deposit(self) -> float:
-        """Lifetime purchase cost, after applying whatever deposit credit every month in the
-        ledger (ever seeded or derived) could actually cover - an empty prefix matches every
-        ledger entry, so this is simply the all-time sum of the same per-month cap."""
+        """Lifetime purchase cost, net of deposit = purchase_cost_total - deposit_used_total."""
         total_cost = self.lifetime()["cost"]
-        applied = self._deposit_applied_for_prefix("")
-        return round(total_cost - applied, 2)
+        return round(total_cost - self.deposit_used_total(), 2)
 
     def period_prefix(self, period: str) -> str:
         today = dt_util.now().date().isoformat()

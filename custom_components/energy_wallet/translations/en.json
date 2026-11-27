@@ -103,6 +103,18 @@
       "purchase_cost_total_with_deposit": {
         "name": "Purchase cost total (with deposit)"
       },
+      "deposit_used_today": {
+        "name": "Deposit used today"
+      },
+      "deposit_used_month": {
+        "name": "Deposit used this month"
+      },
+      "deposit_used_year": {
+        "name": "Deposit used this year"
+      },
+      "deposit_used_total": {
+        "name": "Deposit used total"
+      },
       "sale_revenue_today": {
         "name": "Sale revenue today"
       },

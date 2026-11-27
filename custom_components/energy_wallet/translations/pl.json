@@ -103,6 +103,18 @@
       "purchase_cost_total_with_deposit": {
         "name": "Koszt zakupu łącznie (z depozytem)"
       },
+      "deposit_used_today": {
+        "name": "Wykorzystano z depozytu dziś"
+      },
+      "deposit_used_month": {
+        "name": "Wykorzystano z depozytu w tym miesiącu"
+      },
+      "deposit_used_year": {
+        "name": "Wykorzystano z depozytu w tym roku"
+      },
+      "deposit_used_total": {
+        "name": "Wykorzystano z depozytu łącznie"
+      },
       "sale_revenue_today": {
         "name": "Przychód ze sprzedaży dziś"
       },
