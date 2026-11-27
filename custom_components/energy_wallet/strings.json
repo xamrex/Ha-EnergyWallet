@@ -100,6 +100,9 @@
       "purchase_cost_year_with_deposit": {
         "name": "Purchase cost this year (with deposit)"
       },
+      "purchase_cost_total_with_deposit": {
+        "name": "Purchase cost total (with deposit)"
+      },
       "sale_revenue_today": {
         "name": "Sale revenue today"
       },

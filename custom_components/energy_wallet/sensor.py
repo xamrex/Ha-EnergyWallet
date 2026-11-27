@@ -322,6 +322,22 @@ DEPOSIT_DESCRIPTIONS: list[WalletSensorDescription] = [
             "price_offpeak_depo": m.prices.price_offpeak_depo,
         },
     ),
+    WalletSensorDescription(
+        key="purchase_cost_total_with_deposit",
+        translation_key="purchase_cost_total_with_deposit",
+        role="purchase_cost",
+        period="total",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        value_fn=lambda m: round(m.purchase_cost_total_with_deposit(), 2),
+        attrs_fn=lambda m: {
+            "purchase_cost_total": round(m.lifetime()["cost"], 2),
+            "price_peak_depo": m.prices.price_peak_depo,
+            "price_offpeak_depo": m.prices.price_offpeak_depo,
+        },
+    ),
 ]
 
 

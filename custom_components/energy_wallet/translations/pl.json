@@ -100,6 +100,9 @@
       "purchase_cost_year_with_deposit": {
         "name": "Koszt zakupu w tym roku (z depozytem)"
       },
+      "purchase_cost_total_with_deposit": {
+        "name": "Koszt zakupu łącznie (z depozytem)"
+      },
       "sale_revenue_today": {
         "name": "Przychód ze sprzedaży dziś"
       },

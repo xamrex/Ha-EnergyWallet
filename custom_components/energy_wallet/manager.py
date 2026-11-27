@@ -328,6 +328,14 @@ class WalletManager:
         applied = self._deposit_applied_for_prefix(year_key)
         return round(year_cost - applied, 2)
 
+    def purchase_cost_total_with_deposit(self) -> float:
+        """Lifetime purchase cost, after applying whatever deposit credit every month in the
+        ledger (ever seeded or derived) could actually cover - an empty prefix matches every
+        ledger entry, so this is simply the all-time sum of the same per-month cap."""
+        total_cost = self.lifetime()["cost"]
+        applied = self._deposit_applied_for_prefix("")
+        return round(total_cost - applied, 2)
+
     def period_prefix(self, period: str) -> str:
         today = dt_util.now().date().isoformat()
         return {PERIOD_TODAY: today, PERIOD_MONTH: today[:7], PERIOD_YEAR: today[:4]}[period]

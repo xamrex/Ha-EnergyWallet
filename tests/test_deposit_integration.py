@@ -209,3 +209,27 @@ async def test_purchase_cost_year_with_deposit_sums_across_months(
     year_cost = manager.summary("year")["cost"]
     year_sensor = value(hass, entry, "purchase_cost_year_with_deposit")
     assert float(year_sensor.state) == pytest.approx(round(year_cost - applied, 2))
+
+
+async def test_purchase_cost_total_with_deposit_sums_all_ledger_entries(
+    hass: HomeAssistant, setup_states, aioclient_mock
+) -> None:
+    """purchase_cost_total_with_deposit must include every ledger entry ever (an empty prefix
+    matches everything), unlike purchase_cost_year_with_deposit which only sums the current
+    year - proven here with a month from a prior year that only the total picks up."""
+    entry = await _setup_entry(hass, aioclient_mock, BASE)
+    manager = entry.runtime_data
+
+    manager.set_deposit_month("2025-11", export=10.0, import_=10.0)  # a prior-year month
+    manager.set_deposit_month("2026-03", export=40.0, import_=40.0)
+    manager.set_deposit_month("2026-05", export=0.0, import_=15.0)
+    await hass.async_block_till_done()
+
+    _buckets, ledger = manager.deposit_buckets()
+    applied_total = round(sum(e["pobor"] - e["niepokryte"] for e in ledger), 2)
+    applied_2026 = round(sum(e["pobor"] - e["niepokryte"] for e in ledger if e["miesiac"].startswith("2026")), 2)
+    assert applied_total > applied_2026  # the 2025-11 month is only in the all-time total
+
+    total_cost = manager.lifetime()["cost"]
+    total_sensor = value(hass, entry, "purchase_cost_total_with_deposit")
+    assert float(total_sensor.state) == pytest.approx(round(total_cost - applied_total, 2))
