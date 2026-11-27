@@ -17,6 +17,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 
 from custom_components.energy_wallet.const import DOMAIN
 from custom_components.energy_wallet.pse import PSE_RCE_URL
@@ -161,3 +162,50 @@ async def test_purchase_cost_today_with_deposit_caps_at_available_balance(
     assert float(paid.state) == pytest.approx(expected)
     assert paid.attributes["deposit_available_before_today"] == pytest.approx(1.0)
 
+
+async def test_purchase_cost_month_with_deposit_reads_ledger_cap(
+    hass: HomeAssistant, setup_states, aioclient_mock
+) -> None:
+    """purchase_cost_month_with_deposit must read the FIFO ledger's own 'pobor'/'niepokryte'
+    for the current month rather than re-deriving/duplicating the cap logic - so it is
+    correct by construction whenever deposit_buckets() is."""
+    entry = await _setup_entry(hass, aioclient_mock, BASE)
+    manager = entry.runtime_data
+
+    manager.set_deposit_starting_block("2025-10", 1.0)
+    await hass.async_block_till_done()
+
+    hass.states.async_set(IMP, "17.5", {**ATTRS, "friendly_name": "Deye Inverter TotalEnergyBuy"})
+    await hass.async_block_till_done()
+
+    month_key = dt_util.now().date().isoformat()[:7]
+    _buckets, ledger = manager.deposit_buckets()
+    [this_month] = [e for e in ledger if e["miesiac"] == month_key]
+    applied = this_month["pobor"] - this_month["niepokryte"]
+    assert applied == pytest.approx(min(this_month["pobor"], 1.0))  # capped at the 1.0 zl block
+
+    month_cost = manager.summary("month")["cost"]
+    month_sensor = value(hass, entry, "purchase_cost_month_with_deposit")
+    assert float(month_sensor.state) == pytest.approx(round(month_cost - applied, 2))
+
+
+async def test_purchase_cost_year_with_deposit_sums_across_months(
+    hass: HomeAssistant, setup_states, aioclient_mock
+) -> None:
+    """purchase_cost_year_with_deposit sums the ledger's applied (pobor - niepokryte) across
+    every month in the current year - one month fully self-covered, one left fully uncovered
+    once the deposit built up by the first is exhausted."""
+    entry = await _setup_entry(hass, aioclient_mock, BASE)
+    manager = entry.runtime_data
+
+    manager.set_deposit_month("2026-03", export=40.0, import_=40.0)  # fully self-covered
+    manager.set_deposit_month("2026-05", export=0.0, import_=15.0)   # nothing left -> uncovered
+    await hass.async_block_till_done()
+
+    _buckets, ledger = manager.deposit_buckets()
+    applied = round(sum(e["pobor"] - e["niepokryte"] for e in ledger if e["miesiac"].startswith("2026")), 2)
+    assert applied == pytest.approx(40.0)
+
+    year_cost = manager.summary("year")["cost"]
+    year_sensor = value(hass, entry, "purchase_cost_year_with_deposit")
+    assert float(year_sensor.state) == pytest.approx(round(year_cost - applied, 2))

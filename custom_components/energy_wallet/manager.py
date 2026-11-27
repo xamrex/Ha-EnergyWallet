@@ -297,6 +297,37 @@ class WalletManager:
         applied = min(credit_today, available)
         return round(today_summary["cost"] - applied, 2)
 
+    def _deposit_applied_for_prefix(self, prefix: str) -> float:
+        """How much deposit credit was genuinely applied (not just requested) for every FIFO
+        ledger month starting with ``prefix`` ("YYYY" for a year, "YYYY-MM" for one month).
+
+        Reads straight off deposit_buckets()'s own ledger: each month's entry already carries
+        'pobor' (the credit requested, energy-only) and 'niepokryte' (the part the FIFO
+        simulation could not actually allocate to any bucket) - requested minus uncovered is
+        exactly the capped, already-correct amount, with no separate exclusion/double-count
+        bookkeeping needed (that's only required at day granularity, see
+        deposit_balance_before_today - the ledger itself is already per month/year here)."""
+        _buckets, ledger = self.deposit_buckets()
+        return round(
+            sum(e["pobor"] - e["niepokryte"] for e in ledger if e["miesiac"].startswith(prefix)), 2
+        )
+
+    def purchase_cost_month_with_deposit(self) -> float:
+        """What was actually paid out of pocket this month, after applying whatever deposit
+        credit this month's own FIFO ledger entry could actually cover."""
+        month_cost = self.summary(PERIOD_MONTH)["cost"]
+        month_key = dt_util.now().date().isoformat()[:7]
+        applied = self._deposit_applied_for_prefix(month_key)
+        return round(month_cost - applied, 2)
+
+    def purchase_cost_year_with_deposit(self) -> float:
+        """What was actually paid out of pocket this year, after applying whatever deposit
+        credit each of this year's months could actually cover (summed from the ledger)."""
+        year_cost = self.summary(PERIOD_YEAR)["cost"]
+        year_key = dt_util.now().date().isoformat()[:4]
+        applied = self._deposit_applied_for_prefix(year_key)
+        return round(year_cost - applied, 2)
+
     def period_prefix(self, period: str) -> str:
         today = dt_util.now().date().isoformat()
         return {PERIOD_TODAY: today, PERIOD_MONTH: today[:7], PERIOD_YEAR: today[:4]}[period]

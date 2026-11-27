@@ -286,6 +286,42 @@ DEPOSIT_DESCRIPTIONS: list[WalletSensorDescription] = [
             "price_offpeak_depo": m.prices.price_offpeak_depo,
         },
     ),
+    WalletSensorDescription(
+        key="purchase_cost_month_with_deposit",
+        translation_key="purchase_cost_month_with_deposit",
+        role="purchase_cost",
+        period="month",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        value_fn=lambda m: round(m.purchase_cost_month_with_deposit(), 2),
+        attrs_fn=lambda m: {
+            "purchase_cost_month": round(m.summary("month")["cost"], 2),
+            "imp_peak_kwh": round(m.summary("month").get("imp_peak", 0.0), 3),
+            "imp_offpeak_kwh": round(m.summary("month").get("imp_offpeak", 0.0), 3),
+            "price_peak_depo": m.prices.price_peak_depo,
+            "price_offpeak_depo": m.prices.price_offpeak_depo,
+        },
+    ),
+    WalletSensorDescription(
+        key="purchase_cost_year_with_deposit",
+        translation_key="purchase_cost_year_with_deposit",
+        role="purchase_cost",
+        period="year",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        value_fn=lambda m: round(m.purchase_cost_year_with_deposit(), 2),
+        attrs_fn=lambda m: {
+            "purchase_cost_year": round(m.summary("year")["cost"], 2),
+            "imp_peak_kwh": round(m.summary("year").get("imp_peak", 0.0), 3),
+            "imp_offpeak_kwh": round(m.summary("year").get("imp_offpeak", 0.0), 3),
+            "price_peak_depo": m.prices.price_peak_depo,
+            "price_offpeak_depo": m.prices.price_offpeak_depo,
+        },
+    ),
 ]
 
 
