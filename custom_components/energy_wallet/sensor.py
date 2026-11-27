@@ -267,6 +267,25 @@ DEPOSIT_DESCRIPTIONS: list[WalletSensorDescription] = [
         value_fn=lambda m: m.deposit_actual_balance(),
         attrs_fn=lambda m: {"suma_przepadla_dotychczas": round(sum(b["forfeited"] for b in m.deposit_buckets()[0]), 2)},
     ),
+    WalletSensorDescription(
+        key="purchase_cost_today_with_deposit",
+        translation_key="purchase_cost_today_with_deposit",
+        role="purchase_cost",
+        period="today",
+        device_class=SensorDeviceClass.MONETARY,
+        native_unit_of_measurement=CURRENCY,
+        state_class=SensorStateClass.TOTAL,
+        suggested_display_precision=2,
+        value_fn=lambda m: round(m.purchase_cost_today_with_deposit(), 2),
+        attrs_fn=lambda m: {
+            "purchase_cost_today": round(m.summary("today")["cost"], 2),
+            "deposit_available_before_today": round(m.deposit_balance_before_today(), 2),
+            "imp_peak_kwh": round(m.summary("today").get("imp_peak", 0.0), 3),
+            "imp_offpeak_kwh": round(m.summary("today").get("imp_offpeak", 0.0), 3),
+            "price_peak_depo": m.prices.price_peak_depo,
+            "price_offpeak_depo": m.prices.price_offpeak_depo,
+        },
+    ),
 ]
 
 

@@ -91,6 +91,9 @@
       "purchase_cost_today": {
         "name": "Koszt zakupu dziś"
       },
+      "purchase_cost_today_with_deposit": {
+        "name": "Koszt zakupu dziś (z depozytem)"
+      },
       "sale_revenue_today": {
         "name": "Przychód ze sprzedaży dziś"
       },

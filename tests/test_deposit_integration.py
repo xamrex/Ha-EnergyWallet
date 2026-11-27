@@ -128,3 +128,36 @@ async def test_set_deposit_starting_block_service(hass: HomeAssistant, setup_sta
     await hass.async_block_till_done()
     actual = value(hass, entry, "deposit_actual_balance")
     assert float(actual.state) == pytest.approx(787.32)
+
+
+async def test_purchase_cost_today_with_deposit_caps_at_available_balance(
+    hass: HomeAssistant, setup_states, aioclient_mock
+) -> None:
+    """Regression test for the FIFO-vs-invoice price mismatch: the credit applied here must use
+    price_peak_depo/price_offpeak_depo (energy only), never the full price_peak/price_offpeak
+    (energy+distribution) that purchase_cost_today itself is priced at. Computes the expected
+    credit from the actual imp_peak/imp_offpeak split rather than hardcoding a zone, so the
+    assertion holds regardless of what time of day the test happens to run."""
+    entry = await _setup_entry(hass, aioclient_mock, BASE)
+    manager = entry.runtime_data
+
+    # Seed a starting block small enough to be only partially able to cover today's credit,
+    # so this also exercises the "available before today" cap, not just the full-credit case.
+    manager.set_deposit_starting_block("2025-10", 1.0)
+    await hass.async_block_till_done()
+
+    hass.states.async_set(IMP, "17.5", {**ATTRS, "friendly_name": "Deye Inverter TotalEnergyBuy"})
+    await hass.async_block_till_done()
+
+    today = manager.summary("today")
+    full_credit = (
+        today.get("imp_peak", 0.0) * manager.prices.price_peak_depo
+        + today.get("imp_offpeak", 0.0) * manager.prices.price_offpeak_depo
+    )
+    applied = min(full_credit, 1.0)  # capped at the 1.0 zl starting block
+    expected = round(today["cost"] - applied, 2)
+
+    paid = value(hass, entry, "purchase_cost_today_with_deposit")
+    assert float(paid.state) == pytest.approx(expected)
+    assert paid.attributes["deposit_available_before_today"] == pytest.approx(1.0)
+

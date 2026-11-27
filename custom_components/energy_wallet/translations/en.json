@@ -91,6 +91,9 @@
       "purchase_cost_today": {
         "name": "Purchase cost today"
       },
+      "purchase_cost_today_with_deposit": {
+        "name": "Purchase cost today (with deposit)"
+      },
       "sale_revenue_today": {
         "name": "Sale revenue today"
       },

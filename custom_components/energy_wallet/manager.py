@@ -258,11 +258,44 @@ class WalletManager:
         return int(self.conf.get(CONF_DEPOSIT_WARNING_DAYS) or 60)
 
     def deposit_buckets(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        return self.wallet.deposit_buckets(self.deposit_expiry_months, dt_util.now().date())
+        return self.wallet.deposit_buckets(
+            self.deposit_expiry_months,
+            dt_util.now().date(),
+            self.prices.price_peak_depo,
+            self.prices.price_offpeak_depo,
+        )
 
     def deposit_actual_balance(self) -> float:
         buckets, _ledger = self.deposit_buckets()
         return round(sum(b["remaining"] for b in buckets), 2)
+
+    def deposit_balance_before_today(self) -> float:
+        """Deposit remaining had today's own import/export not happened yet - the amount of
+        credit genuinely available to apply against today's own purchase (see
+        purchase_cost_today_with_deposit)."""
+        today_key = dt_util.now().date().isoformat()
+        buckets, _ledger = self.wallet.deposit_buckets(
+            self.deposit_expiry_months,
+            dt_util.now().date(),
+            self.prices.price_peak_depo,
+            self.prices.price_offpeak_depo,
+            exclude_day=today_key,
+        )
+        return round(sum(b["remaining"] for b in buckets), 2)
+
+    def purchase_cost_today_with_deposit(self) -> float:
+        """What was actually paid out of pocket today: today's purchase cost minus today's
+        deposit-eligible credit (imp_peak*price_peak_depo + imp_offpeak*price_offpeak_depo),
+        capped at whatever deposit balance was available *before* today's own consumption -
+        so this never claims more savings than the deposit actually had left."""
+        today_summary = self.summary(PERIOD_TODAY)
+        credit_today = (
+            today_summary.get("imp_peak", 0.0) * self.prices.price_peak_depo
+            + today_summary.get("imp_offpeak", 0.0) * self.prices.price_offpeak_depo
+        )
+        available = max(self.deposit_balance_before_today(), 0.0)
+        applied = min(credit_today, available)
+        return round(today_summary["cost"] - applied, 2)
 
     def period_prefix(self, period: str) -> str:
         today = dt_util.now().date().isoformat()

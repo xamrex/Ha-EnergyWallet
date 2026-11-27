@@ -182,18 +182,34 @@ class Wallet:
         """Clear the yearly balance override."""
         self.balance_year_override.pop(year, None)
 
-    def deposit_events(self) -> list[dict[str, Any]]:
+    def deposit_events(
+        self, price_peak_depo: float, price_offpeak_depo: float, *, exclude_day: str | None = None
+    ) -> list[dict[str, Any]]:
         """Monthly export/import events for deposit FIFO: manual corrections (deposit_history)
-        win over whatever this month's own tracked days would derive."""
+        win over whatever this month's own tracked days would derive.
+
+        Only the energy/sale portion of what was imported counts as deposit consumption
+        (``price_peak_depo``/``price_offpeak_depo``), never the full purchase cost - net-billing
+        deposit only ever offsets the energy charge, not the distribution fee bundled into
+        ``day["cost"]``.
+
+        ``exclude_day`` skips one specific day (e.g. "today") from the derivation - used to find
+        out how much deposit was available *before* that day's own consumption, without double
+        counting it as already spent.
+        """
         months: dict[str, dict[str, float]] = dict(self.deposit_history)
         derived: dict[str, dict[str, float]] = {}
         for day_key, day in self.days.items():
+            if day_key == exclude_day:
+                continue
             month = day_key[:7]
             if month in months:
                 continue
             bucket = derived.setdefault(month, {"export": 0.0, "import": 0.0})
             bucket["export"] += day.get("rev", 0.0)
-            bucket["import"] += day.get("cost", 0.0)
+            bucket["import"] += (
+                day.get("imp_peak", 0.0) * price_peak_depo + day.get("imp_offpeak", 0.0) * price_offpeak_depo
+            )
         for month, totals in derived.items():
             months[month] = {"export": round(totals["export"], 2), "import": round(totals["import"], 2)}
         return [{"month": m, **months[m]} for m in sorted(months)]
@@ -216,9 +232,18 @@ class Wallet:
         """Set the one-time starting deposit block for months before any tracked history."""
         self.deposit_start_block = {"origin": origin, "amount": round(amount, 2), "is_estimate": True}
 
-    def deposit_buckets(self, expiry_months: int, today: date) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    def deposit_buckets(
+        self,
+        expiry_months: int,
+        today: date,
+        price_peak_depo: float,
+        price_offpeak_depo: float,
+        *,
+        exclude_day: str | None = None,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """FIFO deposit buckets + ledger, recomputed live from deposit_events()."""
-        return _deposit.simulate(self.deposit_start_block, self.deposit_events(), expiry_months, today)
+        events = self.deposit_events(price_peak_depo, price_offpeak_depo, exclude_day=exclude_day)
+        return _deposit.simulate(self.deposit_start_block, events, expiry_months, today)
 
     def prune(self, today_key: str) -> None:
         """Drop days and RCE means older than the retention window."""

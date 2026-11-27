@@ -98,23 +98,51 @@ def test_round_trip_and_prune():
 
 def test_deposit_events_prefers_history_over_derived_days():
     w = Wallet()
+    # "cost" is deliberately much larger than the energy-only depo price would give, to prove
+    # deposit consumption uses imp_peak/imp_offpeak * price_*_depo, never the full day cost
+    # (which also bundles in distribution - see the regression test below for the direct proof).
     w.days = {
-        "2026-11-01": {"cost": 5.0, "rev": 1.0},
-        "2026-11-15": {"cost": 3.0, "rev": 0.5},
+        "2026-11-01": {"cost": 50.0, "rev": 1.0, "imp_peak": 4.0, "imp_offpeak": 0.0},
+        "2026-11-15": {"cost": 30.0, "rev": 0.5, "imp_peak": 2.0, "imp_offpeak": 1.0},
     }
     w.deposit_history = {"2026-01": {"export": 5.40, "import": 5.40}}
-    events = w.deposit_events()
+    events = w.deposit_events(price_peak_depo=0.5, price_offpeak_depo=0.3)
     assert events == [
         {"month": "2026-01", "export": 5.40, "import": 5.40},
-        {"month": "2026-11", "export": 1.5, "import": 8.0},
+        {"month": "2026-11", "export": 1.5, "import": 3.3},  # (4+2)*0.5 + 1*0.3 = 3.3
     ]
 
 
 def test_deposit_events_history_wins_even_if_days_has_same_month():
     w = Wallet()
-    w.days = {"2026-11-01": {"cost": 100.0, "rev": 0.0}}
+    w.days = {"2026-11-01": {"cost": 100.0, "rev": 0.0, "imp_peak": 50.0, "imp_offpeak": 0.0}}
     w.deposit_history = {"2026-11": {"export": 1.5, "import": 8.0}}
-    assert w.deposit_events() == [{"month": "2026-11", "export": 1.5, "import": 8.0}]
+    assert w.deposit_events(price_peak_depo=0.5, price_offpeak_depo=0.3) == [
+        {"month": "2026-11", "export": 1.5, "import": 8.0}
+    ]
+
+
+def test_deposit_events_uses_energy_only_price_not_full_cost():
+    # Regression test for the bug report: FIFO deposit consumption must use only the
+    # energy/sale portion of the price (price_peak_depo/price_offpeak_depo), never day["cost"]
+    # (which also includes the distribution fee - net billing deposit never covers that).
+    w = Wallet()
+    w.days = {"2026-11-01": {"cost": 1.021, "rev": 0.0, "imp_peak": 1.0, "imp_offpeak": 0.0}}
+    events = w.deposit_events(price_peak_depo=0.6221, price_offpeak_depo=0.4716)
+    assert events == [{"month": "2026-11", "export": 0.0, "import": 0.62}]  # 1.0 kWh * 0.6221, not 1.021
+
+
+def test_deposit_events_exclude_day_omits_that_day_from_derivation():
+    w = Wallet()
+    w.days = {
+        "2026-11-01": {"cost": 10.0, "rev": 0.0, "imp_peak": 2.0, "imp_offpeak": 0.0},
+        "2026-11-16": {"cost": 10.0, "rev": 0.0, "imp_peak": 3.0, "imp_offpeak": 0.0},
+    }
+    full = w.deposit_events(price_peak_depo=0.5, price_offpeak_depo=0.3)
+    assert full == [{"month": "2026-11", "export": 0.0, "import": 2.5}]  # (2+3)*0.5
+
+    before_today = w.deposit_events(price_peak_depo=0.5, price_offpeak_depo=0.3, exclude_day="2026-11-16")
+    assert before_today == [{"month": "2026-11", "export": 0.0, "import": 1.0}]  # 2*0.5 only
 
 
 def test_set_deposit_month_with_value_splits_into_export_import():
@@ -155,9 +183,30 @@ def test_deposit_buckets_combines_history_and_live_month():
     # focused on precedence + live derivation, not FIFO bucket-opening (already covered in
     # tests/test_deposit.py).
     w.set_deposit_month("2026-01", export=0.0, import_=5.40)
-    w.days = {"2026-11-05": {"cost": 2.0, "rev": 20.0}}  # live November, not yet closed
-    buckets, ledger = w.deposit_buckets(expiry_months=12, today=_date(2026, 11, 16))
+    # "cost" (20.0) is deliberately different from the energy-only depo credit (4.0*0.5=2.0) to
+    # prove the FIFO consumption below used the latter, not the former.
+    w.days = {"2026-11-05": {"cost": 20.0, "rev": 20.0, "imp_peak": 4.0, "imp_offpeak": 0.0}}
+    buckets, ledger = w.deposit_buckets(
+        expiry_months=12, today=_date(2026, 11, 16), price_peak_depo=0.5, price_offpeak_depo=0.3
+    )
     assert [b["origin"] for b in buckets] == ["2025-12", "2026-11"]
     assert buckets[0]["remaining"] == pytest.approx(100.0 - 5.40 - 2.0)  # drained by both imports
     assert ledger[-1]["miesiac"] == "2026-11"
     assert ledger[-1]["eksport"] == 20.0
+
+
+def test_deposit_buckets_exclude_day_gives_balance_before_that_day():
+    from datetime import date as _date
+    w = Wallet()
+    w.set_deposit_start_block("2025-12", 100.0)
+    w.days = {"2026-11-16": {"cost": 20.0, "rev": 0.0, "imp_peak": 4.0, "imp_offpeak": 0.0}}
+    buckets_with_today, _ = w.deposit_buckets(
+        expiry_months=12, today=_date(2026, 11, 16), price_peak_depo=0.5, price_offpeak_depo=0.3
+    )
+    assert buckets_with_today[0]["remaining"] == pytest.approx(98.0)  # 100 - 4*0.5
+
+    buckets_before_today, _ = w.deposit_buckets(
+        expiry_months=12, today=_date(2026, 11, 16), price_peak_depo=0.5, price_offpeak_depo=0.3,
+        exclude_day="2026-11-16",
+    )
+    assert buckets_before_today[0]["remaining"] == pytest.approx(100.0)  # today's own usage excluded
