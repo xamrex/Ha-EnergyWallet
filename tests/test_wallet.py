@@ -210,3 +210,40 @@ def test_deposit_buckets_exclude_day_gives_balance_before_that_day():
         exclude_day="2026-11-16",
     )
     assert buckets_before_today[0]["remaining"] == pytest.approx(100.0)  # today's own usage excluded
+
+
+def test_smoothed_never_decreasing_passes_through_when_rising():
+    w = Wallet()
+    assert w.smoothed_never_decreasing("x", 10.0) == pytest.approx(10.0)
+    assert w.smoothed_never_decreasing("x", 15.0) == pytest.approx(15.0)
+    assert w.smoothed_never_decreasing("x", 15.0) == pytest.approx(15.0)
+
+
+def test_smoothed_never_decreasing_absorbs_a_drop_into_a_growing_offset():
+    w = Wallet()
+    w.smoothed_never_decreasing("x", 84.98)
+    # A retroactive correction drags the raw value down to -191.62; the displayed value
+    # must not drop below 84.98 - the whole decrease is absorbed into the offset.
+    shown = w.smoothed_never_decreasing("x", -191.62)
+    assert shown == pytest.approx(84.98)
+    # From here on, normal forward growth in the raw value should show through directly
+    # (offset stays fixed at whatever it absorbed, it does not keep re-adding each call).
+    assert w.smoothed_never_decreasing("x", -150.0) == pytest.approx(84.98 + (-150.0 - -191.62))
+    assert w.smoothed_never_decreasing("x", -140.0) == pytest.approx(84.98 + (-140.0 - -191.62))
+
+
+def test_smoothed_never_decreasing_keys_are_independent():
+    w = Wallet()
+    w.smoothed_never_decreasing("a", 100.0)
+    w.smoothed_never_decreasing("b", 5.0)
+    assert w.smoothed_never_decreasing("a", 90.0) == pytest.approx(100.0)
+    assert w.smoothed_never_decreasing("b", 5.0) == pytest.approx(5.0)
+
+
+def test_smoothed_never_decreasing_offset_survives_round_trip_through_as_dict():
+    w = Wallet()
+    w.smoothed_never_decreasing("x", 100.0)
+    w.smoothed_never_decreasing("x", 60.0)  # absorbs a 40.0 drop
+    restored = Wallet(w.as_dict())
+    assert restored.display_counters["x"]["offset"] == pytest.approx(40.0)
+    assert restored.smoothed_never_decreasing("x", 70.0) == pytest.approx(70.0 + 40.0)

@@ -264,3 +264,44 @@ async def test_deposit_used_sensors_equal_cost_difference(
         no_depo = float(value(hass, entry, no_depo_key).state)
         with_depo = float(value(hass, entry, with_depo_key).state)
         assert used == pytest.approx(round(no_depo - with_depo, 2)), used_key
+
+
+async def test_purchase_cost_total_with_deposit_never_shows_a_retroactive_drop(
+    hass: HomeAssistant, setup_states, aioclient_mock
+) -> None:
+    """A later, bigger retroactive deposit correction can legitimately *lower* the raw
+    (cost - deposit_used_total) value - e.g. a month closed out with more real deposit usage
+    than the live FIFO sim had assumed. That must never show up as a visible drop on this
+    lifetime/cumulative sensor: the drop is absorbed into a persisted offset and the sensor
+    keeps climbing from wherever it last stood, unlike the today/month/year siblings which are
+    deliberately left unsmoothed (they're meant to reset at their own period boundary)."""
+    entry = await _setup_entry(hass, aioclient_mock, BASE)
+    manager = entry.runtime_data
+
+    manager.set_deposit_month("2026-01", export=0.0, import_=5.0)
+    await hass.async_block_till_done()
+    before = manager.purchase_cost_total_with_deposit()
+    sensor_before = float(value(hass, entry, "purchase_cost_total_with_deposit").state)
+    assert sensor_before == pytest.approx(before)
+
+    # A big correction that increases deposit_used_total far more than before - the raw
+    # cost-minus-used value would otherwise drop sharply.
+    manager.set_deposit_month("2026-01", export=0.0, import_=500.0)
+    await hass.async_block_till_done()
+    raw_after = round(manager.lifetime()["cost"] - manager.deposit_used_total(), 2)
+    assert raw_after < before  # confirms the scenario actually exercises a real drop
+
+    shown_after = manager.purchase_cost_total_with_deposit()
+    assert shown_after >= before  # never visibly drops
+    assert shown_after == pytest.approx(before)  # whole drop absorbed, display holds steady
+
+    sensor_after = value(hass, entry, "purchase_cost_total_with_deposit")
+    assert float(sensor_after.state) == pytest.approx(before)
+    assert float(sensor_after.attributes["smoothing_offset"]) == pytest.approx(before - raw_after)
+
+    # Forward growth (e.g. new meter readings) should show through normally from here on,
+    # offset by the same fixed amount absorbed above - not frozen, not re-absorbing again.
+    hass.states.async_set(IMP, "17.5", {**ATTRS, "friendly_name": "Deye Inverter TotalEnergyBuy"})
+    await hass.async_block_till_done()
+    grown = manager.purchase_cost_total_with_deposit()
+    assert grown > shown_after

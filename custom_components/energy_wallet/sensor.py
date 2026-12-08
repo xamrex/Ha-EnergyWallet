@@ -336,6 +336,10 @@ DEPOSIT_DESCRIPTIONS: list[WalletSensorDescription] = [
             "purchase_cost_total": round(m.lifetime()["cost"], 2),
             "price_peak_depo": m.prices.price_peak_depo,
             "price_offpeak_depo": m.prices.price_offpeak_depo,
+            "deposit_used_total": round(m.deposit_used_total(), 2),
+            "smoothing_offset": round(
+                m.wallet.display_counters.get("purchase_cost_total_with_deposit", {}).get("offset", 0.0), 2
+            ),
         },
     ),
     WalletSensorDescription(

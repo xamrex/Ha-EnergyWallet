@@ -51,6 +51,7 @@ class Wallet:
         self.balance_year_override: dict[str, float] = data.get("balance_year_override", {})
         self.deposit_history: dict[str, dict[str, float]] = data.get("deposit_history", {})
         self.deposit_start_block: dict[str, Any] | None = data.get("deposit_start_block")
+        self.display_counters: dict[str, dict[str, float]] = data.get("display_counters", {})
         self.retention_days = retention_days
 
     def as_dict(self) -> dict[str, Any]:
@@ -64,6 +65,7 @@ class Wallet:
             "balance_year_override": self.balance_year_override,
             "deposit_history": self.deposit_history,
             "deposit_start_block": self.deposit_start_block,
+            "display_counters": self.display_counters,
         }
 
     def ingest_reading(
@@ -244,6 +246,30 @@ class Wallet:
         """FIFO deposit buckets + ledger, recomputed live from deposit_events()."""
         events = self.deposit_events(price_peak_depo, price_offpeak_depo, exclude_day=exclude_day)
         return _deposit.simulate(self.deposit_start_block, events, expiry_months, today)
+
+    def smoothed_never_decreasing(self, key: str, raw_value: float) -> float:
+        """Display a cumulative counter that never visibly drops.
+
+        A retroactive correction (``set_deposit_month``) can legitimately lower a
+        "raw" value derived from the FIFO ledger - e.g. a month closed out with a
+        bigger real deposit draw increases ``deposit_used_total``, which in turn
+        lowers ``purchase_cost_total_with_deposit`` (= cost - used). That's correct
+        bookkeeping, but it looks like a bug on a sensor meant to read as an
+        ever-growing running total.
+
+        This keeps a persisted ``{last_raw, offset}`` per ``key``. Whenever the new
+        ``raw_value`` would be lower than the last one seen, the whole drop is
+        absorbed into ``offset`` (which only ever grows), so the displayed value
+        (``raw_value + offset``) never decreases and keeps growing from wherever it
+        last stood. After a correction, the displayed value is therefore no longer
+        exactly "raw_value" - it carries the accumulated smoothing offset from past
+        corrections.
+        """
+        state = self.display_counters.setdefault(key, {"last_raw": raw_value, "offset": 0.0})
+        if raw_value < state["last_raw"]:
+            state["offset"] = round(state["offset"] + (state["last_raw"] - raw_value), 2)
+        state["last_raw"] = raw_value
+        return round(raw_value + state["offset"], 2)
 
     def prune(self, today_key: str) -> None:
         """Drop days and RCE means older than the retention window."""

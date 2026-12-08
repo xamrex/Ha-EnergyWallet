@@ -344,9 +344,20 @@ class WalletManager:
         return round(year_cost - self.deposit_used_year(), 2)
 
     def purchase_cost_total_with_deposit(self) -> float:
-        """Lifetime purchase cost, net of deposit = purchase_cost_total - deposit_used_total."""
+        """Lifetime purchase cost, net of deposit = purchase_cost_total - deposit_used_total.
+
+        Displayed through ``Wallet.smoothed_never_decreasing`` so a retroactive deposit
+        correction (``set_deposit_month``) - which can legitimately raise
+        ``deposit_used_total`` and thus lower this raw value - never shows up as a visible
+        drop on this lifetime/cumulative sensor. The drop is absorbed into a persisted offset
+        instead; the sensor keeps climbing from wherever it last stood. Unlike this one, the
+        today/month/year variants are left unsmoothed on purpose: they are meant to reset at
+        their own period boundary, so a "drop" there (a new day/month/year starting) is
+        correct, not a smoothing target.
+        """
         total_cost = self.lifetime()["cost"]
-        return round(total_cost - self.deposit_used_total(), 2)
+        raw = round(total_cost - self.deposit_used_total(), 2)
+        return self.wallet.smoothed_never_decreasing("purchase_cost_total_with_deposit", raw)
 
     def period_prefix(self, period: str) -> str:
         today = dt_util.now().date().isoformat()
