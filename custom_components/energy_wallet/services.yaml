@@ -122,3 +122,21 @@ set_deposit_starting_block:
       selector:
         config_entry:
           integration: energy_wallet
+
+set_purchase_cost_total_with_deposit:
+  fields:
+    value:
+      required: true
+      example: 276.60
+      selector:
+        number:
+          min: -100000
+          max: 100000
+          step: any
+          mode: box
+          unit_of_measurement: PLN
+    config_entry_id:
+      required: false
+      selector:
+        config_entry:
+          integration: energy_wallet

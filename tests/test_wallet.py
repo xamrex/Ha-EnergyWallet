@@ -247,3 +247,16 @@ def test_smoothed_never_decreasing_offset_survives_round_trip_through_as_dict():
     restored = Wallet(w.as_dict())
     assert restored.display_counters["x"]["offset"] == pytest.approx(40.0)
     assert restored.smoothed_never_decreasing("x", 70.0) == pytest.approx(70.0 + 40.0)
+
+
+def test_set_display_counter_pins_display_and_future_reads_grow_from_it():
+    w = Wallet()
+    w.smoothed_never_decreasing("x", 84.98)
+    w.smoothed_never_decreasing("x", -191.62)  # offset absorbs the drop, display stays 84.98
+
+    # Manually pin the display to 276.60 right now, given the raw value is -191.62.
+    w.set_display_counter("x", raw_value_now=-191.62, target_display=276.60)
+    assert w.smoothed_never_decreasing("x", -191.62) == pytest.approx(276.60)
+
+    # Forward growth in the raw value should show through directly from the new baseline.
+    assert w.smoothed_never_decreasing("x", -181.62) == pytest.approx(286.60)

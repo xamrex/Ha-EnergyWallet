@@ -359,6 +359,16 @@ class WalletManager:
         raw = round(total_cost - self.deposit_used_total(), 2)
         return self.wallet.smoothed_never_decreasing("purchase_cost_total_with_deposit", raw)
 
+    def set_purchase_cost_total_with_deposit(self, value: float) -> None:
+        """Manually pin the smoothed lifetime sensor to ``value`` right now - a one-time
+        continuity fix, e.g. to restore the pre-drop display after a historical correction
+        caused a visible drop before this smoothing existed. Subsequent reads keep growing
+        from ``value`` onward, same as any other absorbed drop."""
+        total_cost = self.lifetime()["cost"]
+        raw = round(total_cost - self.deposit_used_total(), 2)
+        self.wallet.set_display_counter("purchase_cost_total_with_deposit", raw, value)
+        self._settle()
+
     def period_prefix(self, period: str) -> str:
         today = dt_util.now().date().isoformat()
         return {PERIOD_TODAY: today, PERIOD_MONTH: today[:7], PERIOD_YEAR: today[:4]}[period]

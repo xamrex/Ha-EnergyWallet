@@ -72,6 +72,14 @@ SET_DEPOSIT_STARTING_BLOCK_SCHEMA = vol.Schema(
     }
 )
 
+SERVICE_SET_PURCHASE_COST_TOTAL_WITH_DEPOSIT = "set_purchase_cost_total_with_deposit"
+SET_PURCHASE_COST_TOTAL_WITH_DEPOSIT_SCHEMA = vol.Schema(
+    {
+        vol.Required("value"): vol.Coerce(float),
+        vol.Optional("config_entry_id"): cv.string,
+    }
+)
+
 type EnergyWalletConfigEntry = ConfigEntry[WalletManager]
 
 
@@ -132,6 +140,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(
         DOMAIN, SERVICE_SET_DEPOSIT_STARTING_BLOCK, set_deposit_starting_block,
         schema=SET_DEPOSIT_STARTING_BLOCK_SCHEMA,
+    )
+
+    async def set_purchase_cost_total_with_deposit(call: ServiceCall) -> None:
+        entry_id = call.data.get("config_entry_id")
+        for entry in hass.config_entries.async_loaded_entries(DOMAIN):
+            if entry_id in (None, entry.entry_id):
+                entry.runtime_data.set_purchase_cost_total_with_deposit(call.data["value"])
+
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_PURCHASE_COST_TOTAL_WITH_DEPOSIT, set_purchase_cost_total_with_deposit,
+        schema=SET_PURCHASE_COST_TOTAL_WITH_DEPOSIT_SCHEMA,
     )
     return True
 

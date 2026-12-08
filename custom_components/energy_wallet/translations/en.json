@@ -289,6 +289,20 @@
           "description": "Limit to one wallet; all when empty."
         }
       }
+    },
+    "set_purchase_cost_total_with_deposit": {
+      "name": "Set purchase cost total (with deposit)",
+      "description": "Manually pin the lifetime 'purchase cost with deposit' sensor to a specific value right now - a one-time continuity fix, e.g. to restore the display after a historical deposit correction caused a visible drop. Future readings keep growing from this value onward.",
+      "fields": {
+        "value": {
+          "name": "Value",
+          "description": "The value the sensor should show right now, in PLN."
+        },
+        "config_entry_id": {
+          "name": "Wallet",
+          "description": "Limit to one wallet; all when empty."
+        }
+      }
     }
   }
 }

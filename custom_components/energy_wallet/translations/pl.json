@@ -289,6 +289,20 @@
           "description": "Ogranicz do jednego portfela; puste = wszystkie."
         }
       }
+    },
+    "set_purchase_cost_total_with_deposit": {
+      "name": "Ustaw łączny koszt zakupu (z depozytem)",
+      "description": "Ręcznie ustaw sensor 'koszt zakupu łącznie (z depozytem)' na konkretną wartość teraz - jednorazowa korekta ciągłości, np. aby przywrócić wyświetlaną wartość po tym, jak historyczna korekta depozytu spowodowała widoczny spadek. Kolejne odczyty będą rosły dalej od tej wartości.",
+      "fields": {
+        "value": {
+          "name": "Wartość",
+          "description": "Wartość, jaką sensor ma pokazywać od teraz, w PLN."
+        },
+        "config_entry_id": {
+          "name": "Portfel",
+          "description": "Ogranicz do jednego portfela; puste = wszystkie."
+        }
+      }
     }
   }
 }

@@ -271,6 +271,19 @@ class Wallet:
         state["last_raw"] = raw_value
         return round(raw_value + state["offset"], 2)
 
+    def set_display_counter(self, key: str, raw_value_now: float, target_display: float) -> None:
+        """Manually pin a smoothed counter (see ``smoothed_never_decreasing``) so it displays
+        ``target_display`` right now, given the true current raw value is ``raw_value_now``.
+
+        For one-time manual continuity fixes - e.g. restoring the pre-drop value after a
+        historical correction caused a visible drop *before* this smoothing existed. Future
+        calls to ``smoothed_never_decreasing`` keep growing from ``target_display`` onward.
+        """
+        self.display_counters[key] = {
+            "last_raw": raw_value_now,
+            "offset": round(target_display - raw_value_now, 2),
+        }
+
     def prune(self, today_key: str) -> None:
         """Drop days and RCE means older than the retention window."""
         cutoff = (datetime.fromisoformat(today_key) - timedelta(days=self.retention_days)).date().isoformat()
